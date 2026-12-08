@@ -294,3 +294,28 @@ func runPowerDetailsTests() {
     let m = PowerDetails(properties: menuOnly)
     check(m.options.map(\.voltage) == [5, 20] && m.options.last?.isActive == true, "Apple's menu as a fallback")
 }
+
+// MARK: - Battery health details
+
+func runBatteryHealthDetailsTests() {
+    // A MacBook Pro on macOS 27: the mAh figures only in "BatteryData", "MaxCapacity" a percentage.
+    let macOS27: [String: Any] = [
+        "MaxCapacity": 100, "CycleCount": 265, "DesignCycleCount9C": 1000,
+        "BatteryData": ["FullChargeCapacity": 6919, "DesignCapacity": 8694, "MaxCapacity": 100] as [String: Any],
+    ]
+    let d = BatteryHealthDetails(properties: macOS27)
+    check(d.fullChargeCapacity == 6919 && d.designCapacity == 8694, "macOS 27: mAh from BatteryData, not the percentage")
+    check(d.cycleCount == 265 && d.designCycleCount == 1000, "cycles against the rated count")
+    check(d.temperature == nil && d.manufactureDate == nil, "no temperature or date when the battery reports none")
+
+    // Older systems: the legacy top-level keys, a temperature in hundredths, a packed date.
+    let legacy: [String: Any] = [
+        "AppleRawMaxCapacity": 4210, "DesignCapacity": 4382, "CycleCount": 812, "DesignCycleCount9C": 0,
+        "Temperature": 3015, "ManufactureDate": (42 << 9) | (3 << 5) | 14,
+    ]
+    let l = BatteryHealthDetails(properties: legacy)
+    check(l.fullChargeCapacity == 4210 && l.designCapacity == 4382 && l.designCycleCount == nil, "legacy keys; a zero rated count is none")
+    check(abs((l.temperature ?? 0) - 30.15) < 0.001, "temperature in degrees")
+    let parts = l.manufactureDate.map { Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: $0) }
+    check(parts?.year == 2022 && parts?.month == 3 && parts?.day == 14, "manufacture date unpacked")
+}
