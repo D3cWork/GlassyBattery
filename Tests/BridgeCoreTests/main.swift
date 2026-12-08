@@ -8,6 +8,7 @@ import Foundation
 do {
     try runCoreTests()
     runPowerDetailsTests()
+    runBatteryHealthDetailsTests()
     try runHTTPTests()
     try runRouterTests()
     try runIconTests()

@@ -301,10 +301,12 @@ struct popover: View {
     @State private var pinnedList = (ud.object(forKey: "pinnedList") ?? []) as! [String]
     @State private var allNearcast = getFiles(withExtension: "json", in: ncFolder)
     @State private var hoveredDeviceName: String? = nil
-    /// The power details card shows while the pointer is on the power dial or on the card itself.
-    @State private var dialHovered = false
+    /// The card under a toolbar dial shows while the pointer is on that dial or on the card itself.
+    @State private var hoveredDial: DialCard? = nil
     @State private var cardHovered = false
-    @State private var showPowerCard = false
+    @State private var shownCard: DialCard? = nil
+
+    private enum DialCard { case power, health }
 
     private var mergedDevices: [Device] {
         guard nearCast else { return allDevices }
@@ -340,12 +342,20 @@ struct popover: View {
                 }
             }
         }
+        // Room for the dial cards even when the device list is shorter than they are.
+        .frame(minHeight: dropdownMinimumContentHeight, alignment: .top)
         .overlay(alignment: .top) {
-            if showPowerCard {
-                PowerDetailsCard()
-                    .onHover { cardHovered = $0; updatePowerCard() }
-                    .padding(.top, dropdownToolbarHeight + dropdownToolbarSpacing)
-                    .transition(.opacity)
+            if let card = shownCard {
+                Group {
+                    switch card {
+                    case .power: PowerDetailsCard()
+                    case .health: InternalBattery.status.health.map { BatteryHealthCard(health: $0) }
+                    }
+                }
+                .id(card)
+                .onHover { cardHovered = $0; updateDialCard() }
+                .padding(.top, dropdownToolbarHeight + dropdownToolbarSpacing)
+                .transition(.opacity)
             }
         }
         .padding(dropdownOuterPadding)
@@ -373,15 +383,22 @@ struct popover: View {
         }
     }
 
-    /// Shows the card at once; hides it a moment after the pointer leaves both the dial and the
-    /// card, so crossing the gap between them doesn't close it.
-    private func updatePowerCard() {
-        if dialHovered || cardHovered {
-            withAnimation(.easeOut(duration: 0.15)) { showPowerCard = true }
-        } else {
+    /// Records the pointer entering or leaving a dial. Moving straight from one dial to the next can
+    /// report the new one's entry before the old one's exit, so an exit only clears its own dial.
+    private func dialHover(_ dial: DialCard, _ hovering: Bool) {
+        if hovering { hoveredDial = dial } else if hoveredDial == dial { hoveredDial = nil }
+        updateDialCard()
+    }
+
+    /// Shows the hovered dial's card at once; hides it a moment after the pointer leaves both the
+    /// dial and the card, so crossing the gap between them doesn't close it.
+    private func updateDialCard() {
+        if let dial = hoveredDial {
+            withAnimation(.easeOut(duration: 0.15)) { shownCard = dial }
+        } else if !cardHovered {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                if !dialHovered && !cardHovered {
-                    withAnimation(.easeOut(duration: 0.15)) { showPowerCard = false }
+                if hoveredDial == nil && !cardHovered {
+                    withAnimation(.easeOut(duration: 0.15)) { shownCard = nil }
                 }
             }
         }
@@ -396,7 +413,7 @@ struct popover: View {
             }
             powerRing
             if let health = InternalBattery.status.health {
-                BatteryHealthRing(health: health) {
+                BatteryHealthRing(health: health, onHover: { dialHover(.health, $0) }) {
                     deviceDropdownWindow.dismiss()
                     openSettingPanel()
                 }
@@ -427,7 +444,7 @@ struct popover: View {
                 PowerWattageRing(watts: Double(adapter),
                                  progress: min(1, Double(adapter) / Double(MacChargingLimit.current)),
                                  help: "\("Charging Power".local): \(adapter)W",
-                                 onHover: { dialHovered = $0; updatePowerCard() }) {
+                                 onHover: { dialHover(.power, $0) }) {
                     deviceDropdownWindow.dismiss()
                     openSettingPanel()
                 }
@@ -435,7 +452,7 @@ struct popover: View {
                 PowerWattageRing(watts: draw,
                                  progress: nil,
                                  help: String(format: "%@: %.1fW", "Power Usage".local, draw),
-                                 onHover: { dialHovered = $0; updatePowerCard() }) {
+                                 onHover: { dialHover(.power, $0) }) {
                     deviceDropdownWindow.dismiss()
                     openSettingPanel()
                 }

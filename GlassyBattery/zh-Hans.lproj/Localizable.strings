@@ -224,3 +224,14 @@
 "%d min to full" = "%d 分钟后充满";
 "Slowed" = "已减速";
 "Not Charging" = "未在充电";
+"Normal" = "正常";
+"Service Recommended" = "建议维修";
+"Maximum Capacity" = "最大容量";
+"Compared with when it was new" = "相对于全新时";
+"Full Charge" = "充满容量";
+"When new: %@ mAh" = "全新时：%@ mAh";
+"Cycle Count" = "循环计数";
+"%d of %d" = "%d / %d";
+"Temperature" = "温度";
+"Manufactured" = "生产日期";
+"Capacity checked %@" = "容量检查于%@";

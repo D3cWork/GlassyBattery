@@ -290,13 +290,23 @@ var dropdownShadowBleed: CGFloat { (24 * dropdownScale).rounded() }
 func estimatedDropdownHeight(deviceCount: Int) -> CGFloat {
     let rows = max(1, Int(ceil(Double(max(deviceCount, 1)) / 2.0)))
     let gridHeight = CGFloat(rows) * dropdownCapsuleCellHeight + CGFloat(max(0, rows - 1)) * dropdownGridSpacing
-    // Tall enough for the power details card, which floats over the devices below the toolbar; a
-    // shorter panel would clip it. The extra window area is transparent.
-    return dropdownOuterPadding * 2 + dropdownToolbarHeight + dropdownToolbarSpacing + max(gridHeight, dropdownPowerCardHeight)
+    return dropdownOuterPadding * 2 + max(dropdownToolbarHeight + dropdownToolbarSpacing + gridHeight, dropdownMinimumContentHeight)
 }
 
-/// Room the power details card needs below the toolbar: its tallest form, with seven adapter options.
-var dropdownPowerCardHeight: CGFloat { 370 * dropdownScale }
+/// Room the tallest dial card needs below the toolbar: the power details card with seven adapter
+/// options.
+var dropdownDialCardHeight: CGFloat { 370 * dropdownScale }
+
+/// The least the panel's content (inside `dropdownOuterPadding`) may be: on a Mac with a battery, tall
+/// enough for the dial cards, which float over the devices below the toolbar. The extra area is
+/// transparent.
+///
+/// The content has to ask for this itself. Sizing the window alone is not enough: the hosting view
+/// pins the window to the content's own height, so with a short device list the window ended above
+/// the bottom of the card and cut it off.
+var dropdownMinimumContentHeight: CGFloat {
+    InternalBattery.status.hasBattery ? dropdownToolbarHeight + dropdownToolbarSpacing + dropdownDialCardHeight : 0
+}
 
 // MARK: - Chrome (per-element Liquid Glass)
 //
@@ -555,6 +565,9 @@ struct CircleGlassButton: View {
 /// already used for the Dock tile icon in `MultiBatteryView` (ContentView.swift).
 struct BatteryHealthRing: View {
     var health: Int
+    /// Told when the pointer enters or leaves the dial; the dropdown shows `BatteryHealthCard` while
+    /// it rests there. Without it the dial has a plain tooltip instead.
+    var onHover: ((Bool) -> Void)? = nil
     var action: () -> Void
     @Environment(\.dropdownPinnedScheme) private var pinned
 
@@ -583,7 +596,8 @@ struct BatteryHealthRing: View {
             .dialUnitBadge("%")
         }
         .buttonStyle(.plain)
-        .help("\("Battery Health".local): \(health)%")
+        .help(onHover == nil ? "\("Battery Health".local): \(health)%" : "")
+        .onHover { onHover?($0) }
     }
 }
 
@@ -650,6 +664,110 @@ struct PowerWattageRing: View {
         .help(onHover == nil ? help : "")
         .onHover { onHover?($0) }
     }
+}
+
+/// What the battery-health dial says when the pointer rests on it: the system's verdict, how much the
+/// battery holds against when it was new, and how far through its rated cycles it is.
+struct BatteryHealthCard: View {
+    /// The percentage on the dial, so the card and the dial never disagree.
+    var health: Int
+    @State private var details = BatteryHealthDetails.read()
+    @Environment(\.dropdownPinnedScheme) private var pinned
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: dropdownScaled(10)) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Battery Health".local).font(.system(size: dropdownScaled(13), weight: .semibold))
+                Spacer(minLength: dropdownScaled(8))
+                if let condition = BatteryHealth.condition {
+                    // system_profiler says "Good" where System Settings says "Normal".
+                    Text((condition == "Good" ? "Normal" : condition).local)
+                        .font(.system(size: dropdownScaled(11)))
+                        .dropdownForeground(.secondary)
+                }
+            }
+            .dropdownForeground(.primary)
+
+            VStack(alignment: .leading, spacing: dropdownScaled(4)) {
+                row("heart.fill", "Maximum Capacity".local, "\(health)%")
+                bar(Double(health) / 100, color: Color(getHealthColor(health)))
+                Text("Compared with when it was new".local)
+                    .font(.system(size: dropdownScaled(10)))
+                    .dropdownForeground(.secondary)
+            }
+
+            if let d = details {
+                VStack(spacing: dropdownScaled(6)) {
+                    if let full = d.fullChargeCapacity {
+                        row("battery.100percent", "Full Charge".local, "\(Self.mAh(full)) mAh",
+                            detail: d.designCapacity.map { String(format: "When new: %@ mAh".local, Self.mAh($0)) })
+                    }
+                    if let cycles = d.cycleCount {
+                        row("arrow.triangle.2.circlepath", "Cycle Count".local,
+                            d.designCycleCount.map { String(format: "%d of %d".local, cycles, $0) } ?? "\(cycles)")
+                        if let rated = d.designCycleCount {
+                            bar(Double(cycles) / Double(rated), color: Color("my_green").opacity(0.8))
+                        }
+                    }
+                    if let t = d.temperature {
+                        row("thermometer.medium", "Temperature".local, String(format: "%.1f °C", t))
+                    }
+                    if let date = d.manufactureDate {
+                        row("calendar", "Manufactured".local, date.formatted(.dateTime.year().month()))
+                    }
+                }
+            }
+
+            if let checked = BatteryHealth.checkedAt {
+                Text(String(format: "Capacity checked %@".local,
+                            checked.formatted(.relative(presentation: .named))))
+                    .font(.system(size: dropdownScaled(10)))
+                    .dropdownForeground(.secondary)
+            }
+        }
+        .padding(.horizontal, dropdownScaled(16))
+        .padding(.vertical, dropdownScaled(14))
+        .frame(width: dropdownScaled(268))
+        // Floats over the device capsules like `PowerDetailsCard`, so the same thick blur under it.
+        .background(.thickMaterial, in: RoundedRectangle(cornerRadius: dropdownScaled(22), style: .continuous))
+        .chromeGlassBackground(in: RoundedRectangle(cornerRadius: dropdownScaled(22), style: .continuous))
+    }
+
+    private func row(_ symbol: String, _ title: String, _ value: String, detail: String? = nil) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: dropdownScaled(8)) {
+            Image(systemName: symbol)
+                .font(.system(size: dropdownScaled(11)))
+                .frame(width: dropdownScaled(18))
+                .dropdownForeground(.secondary)
+            VStack(alignment: .leading, spacing: dropdownScaled(1)) {
+                Text(title).font(.system(size: dropdownScaled(12)))
+                if let detail {
+                    Text(detail).font(.system(size: dropdownScaled(10))).monospacedDigitIfAvailable()
+                        .dropdownForeground(.secondary)
+                }
+            }
+            Spacer(minLength: dropdownScaled(8))
+            Text(value)
+                .font(.system(size: dropdownScaled(12), weight: .semibold))
+                .monospacedDigitIfAvailable()
+        }
+        .dropdownForeground(.primary)
+    }
+
+    /// A thin track filled to `fraction`, set in from the row's icon column.
+    private func bar(_ fraction: Double, color: Color) -> some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(dropdownStroke(pinned, opacity: 0.15))
+                Capsule().fill(color).frame(width: geo.size.width * CGFloat(max(0, min(1, fraction))))
+            }
+        }
+        .frame(height: dropdownScaled(4))
+        .padding(.leading, dropdownScaled(26))
+    }
+
+    /// "6,919": grouped the way the user's locale groups thousands.
+    private static func mAh(_ value: Int) -> String { value.formatted(.number) }
 }
 
 /// What the power dial says when the pointer rests on it: where the power is going right now, and

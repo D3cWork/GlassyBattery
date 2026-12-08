@@ -126,6 +126,7 @@ enum BatteryHealth {
 
     private static let valueKey = "internalBatteryHealth"
     private static let checkedAtKey = "internalBatteryHealthCheckedAt"
+    private static let conditionKey = "internalBatteryCondition"
     private static let queue = DispatchQueue(label: "com.deckirin.GlassyBattery.battery-health")
     private static let lock = NSLock()
     private static var isRunning = false
@@ -133,6 +134,10 @@ enum BatteryHealth {
 
     /// Last stored reading, nil until the first successful check on this machine.
     static var cached: Int? { ud.object(forKey: valueKey) as? Int }
+
+    /// The system's word for the battery's state alongside `cached` ("Good", "Service Recommended"),
+    /// nil when the reading came from the IORegistry, which has no such verdict.
+    static var condition: String? { ud.string(forKey: conditionKey) }
 
     /// When `cached` was measured.
     static var checkedAt: Date? {
@@ -159,18 +164,21 @@ enum BatteryHealth {
 
         queue.async {
             defer { lock.lock(); isRunning = false; lock.unlock() }
-            guard let health = readFromSystemProfiler() ?? readFromIORegistry() else {
+            guard let reading = readFromSystemProfiler() ?? readFromIORegistry().map({ ($0, nil) }) else {
                 print("⚠️ Battery health unavailable, keeping last reading")
                 return
             }
+            let (health, condition) = reading
             ud.set(health, forKey: valueKey)
+            ud.set(condition, forKey: conditionKey)
             ud.set(Date().timeIntervalSince1970, forKey: checkedAtKey)
             print("ℹ️ Battery health: \(health)%")
         }
     }
 
-    /// `sppower_battery_health_maximum_capacity` from `system_profiler SPPowerDataType`, e.g. "84%".
-    private static func readFromSystemProfiler() -> Int? {
+    /// `sppower_battery_health_maximum_capacity` from `system_profiler SPPowerDataType`, e.g. "84%",
+    /// with `sppower_battery_health` beside it, e.g. "Good".
+    private static func readFromSystemProfiler() -> (Int, String?)? {
         guard let json = process(path: "/usr/sbin/system_profiler", arguments: ["SPPowerDataType", "-json"], timeout: 20),
               let data = json.data(using: .utf8),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -183,7 +191,7 @@ enum BatteryHealth {
                   let value = Int(text.filter(\.isNumber)),
                   (1...100).contains(value)
             else { continue }
-            return value
+            return (value, info["sppower_battery_health"] as? String)
         }
         return nil
     }
@@ -382,6 +390,59 @@ class InternalFinder {
     }
 }
 
+
+// MARK: - Battery health details
+
+/// What the battery-health dial says when the pointer rests on it: how much the battery holds now
+/// against when it was new, and how far through its rated cycles it is, from the battery's
+/// IORegistry entry (`AppleSmartBattery`). Everything is optional: Macs report different subsets
+/// (no Apple silicon Mac on macOS 27 reports a temperature or a manufacture date, for instance).
+struct BatteryHealthDetails: Equatable {
+    /// mAh the battery holds when full now, and when it was new.
+    var fullChargeCapacity: Int?
+    var designCapacity: Int?
+    var cycleCount: Int?
+    /// Cycles the battery is rated for, e.g. 1000.
+    var designCycleCount: Int?
+    /// Degrees Celsius.
+    var temperature: Double?
+    var manufactureDate: Date?
+
+    static func read() -> BatteryHealthDetails? {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
+        guard service != 0 else { return nil }
+        defer { IOObjectRelease(service) }
+        var unmanaged: Unmanaged<CFMutableDictionary>?
+        guard IORegistryEntryCreateCFProperties(service, &unmanaged, kCFAllocatorDefault, 0) == KERN_SUCCESS,
+              let props = unmanaged?.takeRetainedValue() as? [String: Any] else { return nil }
+        return BatteryHealthDetails(properties: props)
+    }
+
+    init(properties p: [String: Any]) {
+        func int(_ any: Any?) -> Int? { (any as? NSNumber)?.intValue }
+        // macOS 27 keeps the mAh figures only inside "BatteryData"; older systems have them at the
+        // top level, where "MaxCapacity" is the mAh figure on Intel and a percentage on Apple
+        // silicon, so it is never read here. Same order as `InternalFinder`.
+        let data = p["BatteryData"] as? [String: Any] ?? [:]
+        fullChargeCapacity = int(p["AppleRawMaxCapacity"]) ?? int(data["FullChargeCapacity"])
+        designCapacity = int(p["DesignCapacity"]) ?? int(data["DesignCapacity"])
+        if let design = designCapacity, design <= 0 { designCapacity = nil }
+        cycleCount = int(p["CycleCount"]) ?? int(data["CycleCount"])
+        designCycleCount = int(p["DesignCycleCount9C"]).flatMap { $0 > 0 ? $0 : nil }
+        // Hundredths of a degree.
+        if let raw = (p["Temperature"] as? NSNumber)?.doubleValue, raw > 0 { temperature = raw / 100 }
+        // Smart Battery date: day in bits 0–4, month in 5–8, years since 1980 in 9–15.
+        if let packed = int(p["ManufactureDate"]), packed > 0 {
+            var c = DateComponents()
+            c.year = ((packed >> 9) & 127) + 1980
+            c.month = (packed >> 5) & 15
+            c.day = packed & 31
+            if (1...12).contains(c.month!), (1...31).contains(c.day!) {
+                manufactureDate = Calendar(identifier: .gregorian).date(from: c)
+            }
+        }
+    }
+}
 
 // MARK: - Power details
 
