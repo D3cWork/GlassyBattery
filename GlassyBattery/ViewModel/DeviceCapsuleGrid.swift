@@ -691,9 +691,6 @@ struct BatteryHealthCard: View {
             VStack(alignment: .leading, spacing: dropdownScaled(4)) {
                 row("heart.fill", "Maximum Capacity".local, "\(health)%")
                 bar(Double(health) / 100, color: Color(getHealthColor(health)))
-                Text("Compared with when it was new".local)
-                    .font(.system(size: dropdownScaled(10)))
-                    .dropdownForeground(.secondary)
             }
 
             if let d = details {
