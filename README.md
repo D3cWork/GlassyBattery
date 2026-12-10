@@ -5,7 +5,7 @@
 <h3 align="center">Every battery around your Mac, in one Liquid Glass panel — plus the Dock, the status bar, and widgets.<br><a href="./README_zh.md">[中文版本]</a></h3> 
 </p>
 
-GlassyBattery finds the battery level of your Mac and of every Apple or Bluetooth device near it — iPhone, iPad, Apple Watch, AirPods, Magic Mouse / Keyboard / Trackpad, third-party BT peripherals — with no pairing dance and no configuration. It shows them wherever you want to look: a floating glass panel under the Dock or status bar icon, a live battery icon in the menu bar, widgets on the desktop and in Notification Centre, or the `glassybattery` command in your terminal and [Raycast](https://github.com/DecKirin/glassybattery-raycast).
+GlassyBattery finds the battery level of your Mac and of every Apple or Bluetooth device near it — iPhone, iPad, Apple Watch, AirPods, Magic Mouse / Keyboard / Trackpad, third-party BT peripherals — with no pairing dance and no configuration. It shows them wherever you want to look: a floating glass panel under the Dock or status bar icon, a live battery icon in the menu bar, widgets on the desktop and in Notification Centre, or the `glassybattery` command in your terminal and [Raycast](https://github.com/D3cWork/glassybattery-raycast).
 
 ## Screenshots
 <p align="center">
@@ -65,7 +65,7 @@ iPhone                62%    -
 
 Status is `+` charging or on power, `-` on battery and `=` charging paused. `--json` gives each device's name, `level`, `status` and `update` (minutes since the reading), and also its `type`, `model`, the SF Symbol the app draws (`symbol`), `charging`, `charged`, `acPowered`, `paused`, `lowPower`, `parent` (an AirPod's case, a Watch's iPhone), `updatedAt` (Unix time) and, with `--nearcast`, `nearcast: true` for shared devices.
 
-The [GlassyBattery Raycast extension](https://github.com/DecKirin/glassybattery-raycast) is built on it: search your devices' batteries from Raycast, and keep the lowest one in the menu bar.
+The [GlassyBattery Raycast extension](https://github.com/D3cWork/glassybattery-raycast) is built on it: search your devices' batteries from Raycast, and keep the lowest one in the menu bar.
 
 ## Q&A
 **1. Why is my iPhone / iPad / Apple Watch not showing up?**
