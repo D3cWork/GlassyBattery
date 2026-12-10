@@ -14,7 +14,7 @@ let key = "com.deckirin.GlassyBattery.widget"
 let ncFolder = fd.urls(for: .libraryDirectory, in: .userDomainMask).first!.appendingPathComponent("Containers/\(GlassyBatteryModel.key)/Data/Documents/NearcastData")
 
 extension Device {
-    func toItem() -> item {
+    func toItem(nearcast: Bool = false) -> item {
         var status = "?"
         if isCharged || acPowered || (isCharging != 0) {
             status = "+"
@@ -29,16 +29,54 @@ extension Device {
             device: deviceName,
             level: batteryLevel,
             status: status,
-            update: min
+            update: min,
+            id: deviceID,
+            type: deviceType,
+            model: deviceModel.flatMap { $0.isEmpty ? nil : $0 },
+            symbol: customDeviceSymbol(self) ?? getDeviceIcon(self),
+            charging: isCharging != 0,
+            charged: isCharged,
+            acPowered: acPowered,
+            paused: isPaused,
+            lowPower: lowPower,
+            parent: parentName.isEmpty ? nil : parentName,
+            updatedAt: Int(stamp),
+            nearcast: nearcast ? true : nil
         )
     }
 }
 
+/// One device in `--json` output. The first four fields are the original format; everything after
+/// them was added later and only ever added to, so scripts written against the original keep working.
 struct item: Codable, Equatable {
     let device: String
     let level: Int
+    /// "+" charging or on power, "-" discharging, "=" charging paused.
     let status: String
+    /// Minutes since the reading, as a negative number.
     let update: Int
+    /// The app's own identifier for the device.
+    var id: String? = nil
+    /// The kind of device: "iPhone", "Watch", "ap_case", "Mouse", "macbookpro", "generic", ...
+    var type: String? = nil
+    /// The model identifier or name the source reported ("iPhone17,1", "Airpods Pro").
+    var model: String? = nil
+    /// The SF Symbol (or GlassyBattery asset) name the app draws for the device.
+    var symbol: String? = nil
+    var charging: Bool? = nil
+    /// Full, on power, and not charging.
+    var charged: Bool? = nil
+    /// Running on external power.
+    var acPowered: Bool? = nil
+    /// Charging held back (optimised charging, a charge limit).
+    var paused: Bool? = nil
+    var lowPower: Bool? = nil
+    /// The device this one belongs to: an AirPod's case, a Watch's iPhone.
+    var parent: String? = nil
+    /// Unix time of the reading.
+    var updatedAt: Int? = nil
+    /// Present, and true, for devices another Mac shares over Nearcast (`--nearcast`).
+    var nearcast: Bool? = nil
 }
 
 
@@ -69,14 +107,13 @@ struct glassybattery: ParsableCommand {
             NSWorkspace.shared.open(url, configuration: config)
         }
         usleep(500000)
-        var devices = GlassyBatteryModel.readData()
+        var items: [item] = GlassyBatteryModel.readData().map { $0.toItem() }
         if nearcast {
             let allNearcast = getFiles(withExtension: "json", in: ncFolder)
             for jsonUrl in allNearcast {
-                devices += GlassyBatteryModel.ncGetAll(url: jsonUrl, fromWidget: true)
+                items += GlassyBatteryModel.ncGetAll(url: jsonUrl, fromWidget: true).map { $0.toItem(nearcast: true) }
             }
         }
-        let items: [item] = devices.map { $0.toItem() }
         if json {
             do {
                 let encoder = JSONEncoder()
