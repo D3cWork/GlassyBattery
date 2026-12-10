@@ -26,7 +26,7 @@
 	<key>OSAScriptingDefinition</key>
 	<string>Scriptable</string>
 	<key>SUFeedURL</key>
-	<string>https://github.com/DecKirin/GlassyBattery/releases/latest/download/appcast.xml</string>
+	<string>https://github.com/D3cWork/GlassyBattery/releases/latest/download/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>+fIsnv4AryILfis9Kmm9dWDDdxW5o3QVv8rEuqvwpR4=</string>
 </dict>

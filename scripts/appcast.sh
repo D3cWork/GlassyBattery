@@ -2,7 +2,7 @@
 #
 # Writes a Sparkle appcast with one item: the release being published. It's uploaded with the
 # DMG to that release, and the app reads it from the newest release
-# (SUFeedURL = https://github.com/DecKirin/GlassyBattery/releases/latest/download/appcast.xml),
+# (SUFeedURL = https://github.com/D3cWork/GlassyBattery/releases/latest/download/appcast.xml),
 # so it only ever needs to describe the newest version.
 #
 #   scripts/appcast.sh <app> <dmg> <dmg-url> <ed-signature> <notes-html-file> <release-url> > appcast.xml
@@ -31,7 +31,7 @@ cat <<XML
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
     <channel>
         <title>GlassyBattery</title>
-        <link>https://github.com/DecKirin/GlassyBattery</link>
+        <link>https://github.com/D3cWork/GlassyBattery</link>
         <item>
             <title>GlassyBattery $VERSION</title>
             <pubDate>$DATE</pubDate>
